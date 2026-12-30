@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2912 統一超</title>
+<!--
+  所有價格、報酬、風險數字都來自 dashboard_data.js（由 FinalProject_14541206.ipynb 產生）。
+  這個網頁只負責讀檔、畫圖、互動；程式裡沒有使用任何亂數。
+  背景的光帶與水波是純裝飾，和數據無關。
+-->
+<style>
+:root{
+  --ink:#3b3142; --dim:#665a6d; --panel:#f8f2f6; --rule:rgba(108,88,116,.17);
+  --main:#c9668c; --bench:#35609c; --ma-s:#a8742a; --ma-l:#0f9185; --up:#d9635f; --down:#17704a;
+  --glass:rgba(255,252,254,.34); --edge:rgba(255,255,255,.85);
+  --float:inset 2px 2px 1px -1px rgba(255,255,255,.95),inset -2px -2px 1px -1px rgba(255,255,255,.75),inset 0 0 18px rgba(255,255,255,.38),0 1px 3px rgba(70,52,92,.10),0 18px 42px -14px rgba(70,52,92,.32);
+  --bead:radial-gradient(circle at 34% 26%,#fff 0 14%,rgba(255,255,255,.75) 30%,rgba(232,200,216,.9) 68%,#c795ae);
+  --beads:0 1px 1px #fff inset,0 -3px 5px rgba(140,80,110,.25) inset,0 5px 10px -2px rgba(92,66,98,.45);
+  --spring:cubic-bezier(.3,1.7,.5,1);
+  --sans:-apple-system,"SF Pro Display","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:#e6dce5;color:var(--ink);font:15px/1.65 var(--sans);padding-bottom:104px}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-1;touch-action:auto}
+main,header,footer{max-width:1400px;margin:0 auto;padding:0 24px}
+header{display:grid;grid-template-columns:minmax(0,640px) 1fr;align-items:end;min-height:400px;padding-top:48px;padding-bottom:32px}
+.hero{padding:34px 38px 30px;border-radius:44px}
+h1{font-size:46px;line-height:1.16;margin:0;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:12px 0 0;color:var(--ink);max-width:36em}
+.src{font-size:13px;color:var(--dim);margin-top:16px;padding-top:14px;border-top:1px solid var(--rule)}
+.src b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:22px}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c6{grid-column:span 6}.c4{grid-column:span 4}
+
+/* 玻璃：底層模糊＋跟著游標走的反光＋會變色的薄邊 */
+.glass{position:relative;background:linear-gradient(140deg,rgba(255,255,255,.52),var(--glass) 45%,rgba(255,255,255,.40));
+  -webkit-backdrop-filter:blur(9px) saturate(1.4);backdrop-filter:blur(9px) saturate(1.4);box-shadow:var(--float)}
+html.lens .glass[style*="--lens"]{-webkit-backdrop-filter:var(--lens) blur(6px) saturate(1.4);backdrop-filter:var(--lens) blur(6px) saturate(1.4)}
+.glass::before,.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.glass::before{background:radial-gradient(420px circle at var(--mx,20%) var(--my,0%),rgba(255,255,255,.38),rgba(255,255,255,0) 70%)}
+.glass::after{padding:1.5px;background:conic-gradient(from var(--ang,210deg),#fff,rgba(226,190,212,.55),rgba(255,255,255,.35),rgba(178,204,226,.75),#fff,rgba(238,216,190,.6),rgba(255,255,255,.3),#fff);
+  -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.glass>*{position:relative;z-index:1}
+.panel{border-radius:36px;padding:22px 24px;min-width:0}
+h2{font-size:17px;margin:0;font-weight:700;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tag{font-size:12px;font-weight:500;padding:1px 10px;border-radius:99px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(92,66,98,.12),0 1px 0 #fff inset;color:var(--dim)}
+.note{font-size:13px;color:var(--dim);margin:3px 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--dim);margin:4px 0 6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend i.box{width:10px;height:10px;border-radius:3px}
+.panel canvas{display:block;width:100%;touch-action:pan-y}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:14px}
+
+/* 按鍵：透明膠囊；分段按鈕的選取項是一顆浮起的水滴 */
+button,.dock a{position:relative;overflow:hidden;font:inherit;font-size:14px;font-weight:500;color:var(--ink);text-decoration:none;border:0;border-radius:99px;padding:8px 15px;cursor:pointer;white-space:nowrap;
+  background:rgba(255,255,255,.36);box-shadow:inset 1.5px 1.5px 1px -1px #fff,inset -1.5px -1.5px 1px -1px rgba(255,255,255,.85),inset 0 0 8px rgba(255,255,255,.45),0 1px 2px rgba(70,52,92,.10),0 6px 14px -6px rgba(70,52,92,.28);
+  transition:transform .45s var(--spring),background .25s,box-shadow .3s}
+button:hover,.dock a:hover{transform:scale(1.045);background:rgba(255,255,255,.58)}
+button:active,.dock a:active{transform:scale(1.09,.93)}
+.seg{display:inline-flex;padding:3px;border-radius:99px;background:rgba(120,98,136,.13);box-shadow:inset 0 1px 3px rgba(70,52,92,.16),0 1px 0 rgba(255,255,255,.7)}
+.seg button,.dock a{background:none;box-shadow:none;padding:6px 14px}
+.seg button:hover,.dock a:hover{background:rgba(255,255,255,.35)}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.82);font-weight:700;box-shadow:inset 1.5px 1.5px 1px -1px #fff,inset -1px -1px 2px rgba(150,120,160,.22),0 2px 7px rgba(70,52,92,.24)}
+#fx[aria-pressed=false]{color:var(--dim);background:rgba(120,98,136,.13)}
+button.go{background:linear-gradient(180deg,rgba(178,86,126,.90),rgba(152,64,104,.92));color:#fff;font-weight:700;min-width:104px;box-shadow:inset 1.5px 1.5px 1px -1px rgba(255,255,255,.85),inset -1.5px -1.5px 1px -1px rgba(255,255,255,.5),inset 0 0 10px rgba(255,255,255,.18),0 8px 18px -7px rgba(140,60,98,.65)}
+button.go:hover{background:linear-gradient(180deg,rgba(186,92,133,.92),rgba(158,68,109,.94))}
+.drop{position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%) scale(0);width:200px;height:200px;
+  background:radial-gradient(circle,rgba(255,255,255,0) 34%,rgba(255,255,255,.85) 46%,rgba(214,176,202,.45) 54%,rgba(255,255,255,0) 68%);animation:drop .8s ease-out forwards}
+@keyframes drop{to{transform:translate(-50%,-50%) scale(1.5);opacity:0}}
+:focus-visible{outline:2px solid #7a3557;outline-offset:3px}
+
+/* 時間軸：玻璃軌道，滑鈕是玻璃珠 */
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1 1 220px;min-width:160px;height:38px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:9px;background:linear-gradient(90deg,#c98aa6 var(--p,100%),rgba(255,255,255,.6) var(--p,100%));box-shadow:0 2px 4px rgba(84,56,88,.28) inset,0 1px 0 #fff}
+input[type=range]::-moz-range-track{height:10px;border-radius:9px;background:linear-gradient(90deg,#c98aa6 var(--p,100%),rgba(255,255,255,.6) var(--p,100%));box-shadow:0 2px 4px rgba(84,56,88,.28) inset,0 1px 0 #fff}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border:0;border-radius:50%;background:var(--bead);box-shadow:var(--beads)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:var(--bead);box-shadow:var(--beads)}
+.jump{font-size:13px;color:var(--dim)}.jump button{font-size:13px;padding:5px 12px}
+
+.receipt{grid-column:span 4;align-self:start;border-radius:36px;padding:28px 26px 26px;background:linear-gradient(150deg,rgba(255,255,255,.66),rgba(255,255,255,.44));transition:transform .5s ease-out}
+.receipt h2{justify-content:center;font-size:18px}
+.receipt .when{text-align:center;font-size:13px;color:var(--dim);margin:6px 0 10px}
+.receipt .big{text-align:center;font-size:66px;line-height:1.1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums lining-nums}
+.receipt .chg{text-align:center;margin:4px 0 14px}
+.receipt dl{margin:0;border-top:1px dashed #bba9bd;padding:12px 0 6px}
+.receipt dl div{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:14px}
+.receipt dt,.receipt dd{margin:0}.receipt dd{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.receipt .sum{font-size:14px;border-top:1px dashed #bba9bd;padding-top:12px;margin:8px 0 0}
+.pu{color:#a8322f}.pd{color:#0f5f3d}
+
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-weight:500;color:var(--dim);text-align:left;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#heat{table-layout:fixed;min-width:640px;border-collapse:separate;border-spacing:5px}
+#heat td,#heat th{text-align:center;padding:10px 2px;border:0;font-variant-numeric:tabular-nums}
+#heat td{border-radius:12px;box-shadow:0 1px 0 rgba(255,255,255,.75) inset,0 5px 9px -5px rgba(92,66,98,.35)}
+.ok{white-space:nowrap}
+#tip{position:fixed;pointer-events:none;border-radius:16px;padding:10px 14px;font-size:13px;line-height:1.55;display:none;z-index:9;white-space:nowrap;font-variant-numeric:tabular-nums;
+  background:rgba(255,253,254,.74);-webkit-backdrop-filter:blur(8px) saturate(1.5);backdrop-filter:blur(8px) saturate(1.5);box-shadow:0 0 0 1px var(--edge) inset,var(--float)}
+
+/* 懸浮導覽列：最通透的一層玻璃，捲動時內容會在邊緣被折彎 */
+.dock{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:4px;padding:8px;border-radius:99px;background:rgba(255,253,255,.42);
+  -webkit-backdrop-filter:blur(12px) saturate(1.6);backdrop-filter:blur(12px) saturate(1.6);box-shadow:var(--float),0 26px 46px -12px rgba(70,52,92,.42)}
+html.lens .dock{-webkit-backdrop-filter:var(--lens) blur(5px) saturate(1.6);backdrop-filter:var(--lens) blur(5px) saturate(1.6)}
+.dock output{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;padding:0 8px;min-width:104px;text-align:center}
+footer{padding-top:28px;padding-bottom:28px;font-size:13px}
+#err{display:none;margin:40px auto;max-width:640px;background:#fff;border-radius:24px;padding:24px}
+@media(max-width:1000px){.c8,.c6,.c4,.receipt{grid-column:span 12}main,header,footer{padding-left:14px;padding-right:14px}.grid{gap:16px}
+  .panel{padding:20px 16px;border-radius:30px}header{display:block;min-height:0;padding-top:64px}.hero{padding:24px 22px}h1{font-size:32px}.dock a{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="err"><h2>請先把 zip 解壓縮，再打開網頁</h2><p>現在讀不到旁邊的資料檔 dashboard_data.js。最常見的原因是直接在 zip 裡點開 index.html。</p><ol><li>關掉這一頁，在 zip 檔上按右鍵，選「解壓縮全部」。</li><li>打開解壓後的資料夾，再點 index.html。</li></ol><p>index.html 和 dashboard_data.js 要放在同一個資料夾。這個網頁不會用假資料代替。</p></div>
+<canvas id="sky" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lenses"></defs></svg>
+<div id="app">
+<header>
+  <div class="hero glass"><h1>2912 統一超</h1>
+  <p>便利商店 24 小時不打烊，股票也這麼穩嗎？按下回放，從 2024 年 1 月一天一天走到現在，看防禦型股票遇到大盤起落時的表現。</p>
+  <div class="src" id="src"></div></div>
+</header>
+<main><div class="grid">
+  <section class="panel glass c8" id="s-k">
+    <h2>K 線回放 <span class="tag">真實資料</span></h2>
+    <div class="legend"><span><i class="box" style="background:var(--up)"></i>漲（紅）</span><span><i class="box" style="background:var(--down)"></i>跌（綠）</span><span><i style="background:var(--ma-s)"></i><span id="l1"></span></span><span><i style="background:var(--ma-l)"></i><span id="l2"></span></span><span>息＝除息日</span></div>
+    <canvas id="k" height="400" role="img" aria-label="統一超日 K 線、均線與成交量"></canvas>
+    <div class="controls">
+      <button class="go" id="play">▶ 回放</button>
+      <span class="seg"><button data-sp="4" aria-pressed="false">慢</button><button data-sp="12" aria-pressed="true">中</button><button data-sp="40" aria-pressed="false">快</button></span>
+      <input type="range" id="seek" min="0" aria-label="回放日期">
+      <span class="seg"><button data-w="60" aria-pressed="false">60 日</button><button data-w="120" aria-pressed="true">120 日</button><button data-w="250" aria-pressed="false">250 日</button><button data-w="9999" aria-pressed="false">全部</button></span>
+    </div>
+    <div class="controls jump" id="jump"><span>跳到：</span></div>
+  </section>
+  <section class="receipt glass" aria-live="off">
+    <h2>本日結帳明細 <span class="tag">計算結果</span></h2>
+    <div class="when" id="r-when"></div>
+    <div class="big" id="r-close"></div><div class="chg" id="r-chg"></div>
+    <dl id="r-list"></dl>
+    <p class="sum" id="r-sum"></p>
+  </section>
+
+  <section class="panel glass c6" id="s-r"><h2>累積報酬：統一超與 0050 <span class="tag">計算結果</span></h2><p class="note">含除息，2024-01-02 收盤為 0%</p>
+    <div class="legend"><span><i style="background:var(--main)"></i>2912 統一超</span><span><i style="background:var(--bench)"></i>0050 元大台灣50</span></div><canvas id="cum" height="240" role="img" aria-label="累積報酬折線圖"></canvas></section>
+  <section class="panel glass c6"><h2>回撤：離前高跌了多少 <span class="tag">計算結果</span></h2><p class="note">0% 代表創新高，越往下代表套得越深</p>
+    <div class="legend"><span><i style="background:var(--main)"></i>2912 統一超</span><span><i style="background:var(--bench)"></i>0050 元大台灣50</span></div><canvas id="dd" height="240" role="img" aria-label="回撤折線圖"></canvas></section>
+
+  <section class="panel glass c6"><h2>60 日滾動 Beta <span class="tag">計算結果</span></h2><p class="note">自選指標。1 代表和 0050 同步，0 代表沒有關係，負值代表反向</p><canvas id="beta" height="240" role="img" aria-label="滾動 Beta 折線圖"></canvas></section>
+  <section class="panel glass c6"><h2>日報酬率分布 <span class="tag">計算結果</span></h2><p class="note" id="hnote"></p><canvas id="hist" height="240" role="img" aria-label="日報酬率直方圖"></canvas></section>
+
+  <section class="panel glass c12"><h2>每月報酬率 <span class="tag">計算結果</span></h2><p class="note">紅漲綠跌，單位 %。回放時只顯示已經走完的月份；滑鼠移上去可比較 0050</p><div class="scroll"><table id="heat"></table></div></section>
+
+  <section class="panel glass c12" id="s-v"><h2>驗證：在瀏覽器裡再算一次 <span class="tag">計算結果</span></h2><p class="note">左欄是 Python 算好的數字，右欄由網頁從每日資料重新計算，兩邊要一致</p><div class="scroll"><table id="chk"></table></div></section>
+
+  <section class="panel glass c12" id="s-s"><h2>資料來源與真實／模擬標示</h2><p class="note">本頁沒有任何模擬面板，也沒有裝飾用的假數字</p><div class="scroll"><table id="lin"></table></div></section>
+</div></main>
+<footer id="foot"></footer>
+<nav class="dock" id="dock" aria-label="快速導覽"><button class="go" id="play2">▶ 回放</button><output id="now"></output><a href="#s-k">K 線</a><a href="#s-r">報酬與風險</a><a href="#s-v">驗證</a><a href="#s-s">來源</a><button id="fx" aria-pressed="true">動態：開</button></nav>
+</div>
+<div id="tip"></div>
+
+<script src="dashboard_data.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+if(!window.DASH){$("app").style.display="none";$("err").style.display="block";return}
+const D=window.DASH,B=D.bars,N=B.length,S=D.stats,M=D.meta;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C={main:css("--main"),bench:css("--bench"),s:css("--ma-s"),l:css("--ma-l"),up:css("--up"),down:css("--down"),ink:css("--ink"),dim:css("--dim"),rule:css("--rule"),panel:css("--panel")};
+const pct=(x,d=2)=>x==null?"—":(x>0?"+":x<0?"−":"")+Math.abs(x*100).toFixed(d)+"%";
+const num=(x,d=2)=>x==null?"—":(x<0?"−":"")+Math.abs(x).toFixed(d);
+const divs=Object.fromEntries(D.dividends.map(d=>[d.t,d.amt]));
+let cur=N-1,win=120,speed=12,timer=null,acc=0,last=0,hov={};
+
+/* ---------- 畫布工具 ---------- */
+document.querySelectorAll("canvas").forEach(c=>{const h=+c.getAttribute("height");c._base=h});
+function begin(id){const cv=$(id);
+  const r=devicePixelRatio||1,w=cv.clientWidth,h=cv._base;
+  if(cv._w!==w||cv._r!==r){cv.width=w*r;cv.height=h*r;cv.style.height=h+"px";cv._w=w;cv._r=r;cv._h=h}
+  const g=cv.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.font="12px "+css("--sans");return[g,w,h]}
+function ticks(lo,hi,n){const raw=(hi-lo)/n,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*p).find(s=>s>=raw),o=[];
+  for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)o.push(+v.toFixed(6));return o}
+function text(g,s,x,y,col,al="left",ba="middle"){g.fillStyle=col;g.textAlign=al;g.textBaseline=ba;g.fillText(s,x,y)}
+function hline(g,x0,x1,y,col,dash){g.strokeStyle=col;g.lineWidth=1;g.setLineDash(dash||[]);g.beginPath();g.moveTo(x0,Math.round(y)+.5);g.lineTo(x1,Math.round(y)+.5);g.stroke();g.setLineDash([])}
+function line(g,pts,col,w=2){g.strokeStyle=col;g.lineWidth=w;g.lineJoin="round";g.beginPath();let on=false;
+  for(const p of pts){if(p==null){on=false;continue}on?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);on=true}g.stroke()}
+
+/* ---------- K 線 ---------- */
+function drawK(){
+  const[g,w,h]=begin("k"),R=52,Lm=6,vh=62,top=16,bot=h-vh-34,W=Math.min(win,N);
+  const a=Math.max(0,cur-W+1),e=cur,n=Math.max(W,1),step=(w-R-Lm)/n,X=i=>Lm+(i-a+.5)*step;
+  let lo=1e9,hi=-1e9,vm=0;
+  for(let i=a;i<=e;i++){const b=B[i];lo=Math.min(lo,b.l,b.ma_s??1e9,b.ma_l??1e9);hi=Math.max(hi,b.h,b.ma_s??0,b.ma_l??0);vm=Math.max(vm,b.v)}
+  const pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;const Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
+  for(const t of ticks(lo,hi,5)){hline(g,Lm,w-R,Y(t),C.rule);text(g,String(t),w-R+8,Y(t),C.dim)}
+  const vb=h-24;let lx=-99;
+  for(let i=a;i<=e;i++){const b=B[i],x=X(i);
+    if(i&&b.t.slice(0,7)!==B[i-1].t.slice(0,7)&&x-lx>64&&x>26&&x<w-R-30){text(g,b.t.slice(0,7),x,h-9,C.dim,"center");lx=x}
+    const up=b.c>b.o||(b.c===b.o&&b.ret>=0),col=up?C.up:C.down,bw=Math.max(1,step*.68);
+    g.fillStyle=col;g.fillRect(x-.5,Y(b.h),1,Math.max(1,Y(b.l)-Y(b.h)));
+    const y0=Y(Math.max(b.o,b.c)),y1=Y(Math.min(b.o,b.c));g.fillRect(x-bw/2,y0,bw,Math.max(1,y1-y0));
+    g.globalAlpha=.55;const v=b.v/vm*vh*.9;g.fillRect(x-bw/2,vb-v,bw,v);g.globalAlpha=1;
+    if(divs[b.t]){text(g,"息",x,Math.max(top,Y(b.h)-12),C.ink,"center")}}
+  const seg=k=>{const o=[];for(let i=a;i<=e;i++)o.push(B[i][k]==null?null:[X(i),Y(B[i][k])]);return o};
+  line(g,seg("ma_s"),C.s,1.6);line(g,seg("ma_l"),C.l,1.6);
+  text(g,"量",w-R+8,vb-vh/2,C.dim);
+  const yc=Y(B[e].c);hline(g,Lm,w-R,yc,C.dim,[3,3]);g.fillStyle=C.ink;g.fillRect(w-R+2,yc-10,R-2,20);text(g,B[e].c.toFixed(1),w-R+8,yc,"#fff");
+  if(hov.k!=null&&hov.k>=a&&hov.k<=e){g.strokeStyle=C.dim;g.beginPath();g.moveTo(X(hov.k),top);g.lineTo(X(hov.k),vb);g.stroke()}
+  $("k")._pick=x=>{const i=a+Math.floor((x-Lm)/step);return i>=a&&i<=e?i:null}
+}
+/* ---------- 折線圖（X 軸固定為全期間，回放時逐日長出來） ---------- */
+function drawLines(id,series,fmt,opt={}){
+  const[g,w,h]=begin(id),Lm=48,R=opt.right??62,top=10,bot=h-24,X=i=>Lm+i/(N-1)*(w-Lm-R);
+  let lo=opt.lo??0,hi=opt.hi??0;for(const s of series)for(const b of B){const v=b[s.k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}
+  const p=(hi-lo)*.05;hi+=opt.flat?0:p;lo-=p;const Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
+  for(const t of ticks(lo,hi,5)){hline(g,Lm,w-R,Y(t),t===0?"#a08fa4":C.rule);text(g,fmt(t,true),Lm-8,Y(t),C.dim,"right")}
+  B.forEach((b,i)=>{if(i&&b.t.slice(0,4)!==B[i-1].t.slice(0,4)||i===0)text(g,b.t.slice(0,4),X(i),h-8,C.dim,i?"center":"left")});
+  for(const r of opt.refs||[]){hline(g,Lm,w-R,Y(r.v),C.dim,[4,4]);text(g,r.t,w-R+6,Y(r.v),C.dim)}
+  const ends=[];
+  for(const s of series){const o=[];for(let i=0;i<=cur;i++)o.push(B[i][s.k]==null?null:[X(i),Y(B[i][s.k])]);line(g,o,s.c);
+    const v=B[cur][s.k];if(v!=null)ends.push({x:X(cur),y:Y(v),v,s})}
+  ends.sort((a,b)=>a.y-b.y);if(ends[1]&&ends[1].y-ends[0].y<15){const m=(ends[0].y+ends[1].y)/2;ends[0].ty=m-8;ends[1].ty=m+8}
+  for(const p of ends){g.fillStyle=C.panel;g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill();g.fillStyle=p.s.c;g.beginPath();g.arc(p.x,p.y,4,0,7);g.fill();
+    text(g,fmt(p.v),p.x+9,p.ty??p.y,C.ink)}
+  const hv=hov[id];if(hv!=null&&hv<=cur){g.strokeStyle=C.dim;g.beginPath();g.moveTo(X(hv),top);g.lineTo(X(hv),bot);g.stroke()}
+  $(id)._pick=x=>{const i=Math.round((x-Lm)/(w-Lm-R)*(N-1));return i>=0&&i<=cur?i:null}
+}
+function drawHist(){
+  const[g,w,h]=begin("hist"),{edges:E,counts:Q}=D.hist,Lm=40,R=10,top=18,bot=h-24,n=Q.length,mx=Math.max(...Q)*1.05,X=v=>Lm+(v-E[0])/(E[n]-E[0])*(w-Lm-R),Y=v=>bot-v/mx*(bot-top);
+  for(const t of ticks(0,mx,4)){hline(g,Lm,w-R,Y(t),C.rule);text(g,String(t),Lm-8,Y(t),C.dim,"right")}
+  const today=B[cur].ret*100;
+  Q.forEach((q,i)=>{const hit=today>=E[i]&&today<E[i+1];g.fillStyle=E[i]>=0?C.up:C.down;g.globalAlpha=hit?1:.6;const x0=X(E[i])+1,x1=X(E[i+1])-1;g.fillRect(x0,Y(q),x1-x0,bot-Y(q));g.globalAlpha=1;
+    if(hit)text(g,"▼",(x0+x1)/2,Y(q)-9,C.ink,"center")});
+  for(let v=-8;v<=8;v+=2)text(g,(v>0?"+":v<0?"−":"")+Math.abs(v)+"%",X(v),h-8,C.dim,v===8?"right":v===-8?"left":"center");
+  $("hist")._pick=x=>{const i=Math.floor((x-Lm)/(w-Lm-R)*n);return i>=0&&i<n?i:null}
+}
+/* ---------- 月報酬 ---------- */
+const lastOf={};B.forEach((b,i)=>lastOf[b.t.slice(0,7)]=i);
+function buildHeat(){
+  const ys=[...new Set(D.monthly.map(m=>m.y))];let s="<tr><th></th>"+Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join("")+"<th>全年</th></tr>";
+  for(const y of ys){s+=`<tr><th>${y}</th>`;for(let m=1;m<=12;m++){const k=`${y}-${String(m).padStart(2,"0")}`;s+=D.monthly.some(r=>r.y===y&&r.m===m)?`<td data-k="${k}"></td>`:"<td>—</td>"}s+=`<td data-y="${y}"></td></tr>`}
+  $("heat").innerHTML=s;
+  $("heat").querySelectorAll("td[data-k],td[data-y]").forEach(td=>{
+    const r=td.dataset.k?D.monthly.find(r=>`${r.y}-${String(r.m).padStart(2,"0")}`===td.dataset.k):D.yearly.find(r=>r.y==td.dataset.y);
+    td._r=r;td._end=td.dataset.k?lastOf[td.dataset.k]:Math.max(...Object.entries(lastOf).filter(e=>e[0].startsWith(td.dataset.y)).map(e=>e[1]));
+    td.onmousemove=e=>{if(td._end<=cur)tip(e,`<b>${td.dataset.k||td.dataset.y}</b><br>2912　${pct(r.ret)}<br>0050　${pct(r.bm)}`)};td.onmouseleave=()=>tip()});
+}
+function drawHeat(){$("heat").querySelectorAll("td[data-k],td[data-y]").forEach(td=>{
+  if(td._end>cur){td.textContent="";td.style.background="rgba(255,255,255,.3)";return}
+  const v=td._r.ret;td.textContent=(v>0?"+":v<0?"−":"")+Math.abs(v*100).toFixed(1);
+  const a=Math.min(1,Math.abs(v)/.085),mix=(p,q)=>Math.round(p+(q-p)*a);
+  const t=v>=0?[231,150,148]:[128,186,158],o=[247,240,245];td.style.background=`rgb(${o.map((c,i)=>mix(c,t[i]))})`})}
+/* ---------- 收據 ---------- */
+function drawReceipt(){const b=B[cur],p=b.ret>=0?"pu":"pd";
+  $("r-when").textContent=`${b.t}　第 ${cur+1} / ${N} 個交易日`;$("r-close").textContent=b.c.toFixed(1);
+  $("r-chg").innerHTML=`<span class="${b.ret===0?"":p}">${b.ret>0?"▲":b.ret<0?"▼":"－"} ${pct(b.ret)}</span>（含息日報酬）${divs[b.t]?`<br>今日除息 ${divs[b.t].toFixed(1)} 元`:""}`;
+  const got=D.dividends.filter(d=>d.t<=b.t).reduce((s,d)=>s+d.amt,0);
+  $("r-list").innerHTML=[["統一超累積報酬",pct(b.cum)],["0050 累積報酬",pct(b.bm_cum)],["落後／領先 0050",((b.cum-b.bm_cum)>=0?"+":"−")+Math.abs((b.cum-b.bm_cum)*100).toFixed(2)+" 個百分點"],["離前高回撤",pct(b.dd)],["20 日年化波動",b.vol20==null?"資料累積中":(b.vol20*100).toFixed(2)+"%"],["60 日 Beta",b.beta==null?"資料累積中":num(b.beta)],["已除息合計",got.toFixed(1)+" 元／股"]].map(r=>`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("");
+  $("r-sum").innerHTML=cur===N-1?`全期間 Beta 只有 ${num(S["Beta (full period)"])}，年化波動 ${S["Annual volatility (%)"]}% 也低於 0050 的 ${S["Benchmark volatility (%)"]}%；但最大回撤 ${num(S["Max drawdown (%)"])}% 反而比 0050 的 ${num(S["Benchmark max drawdown (%)"])}% 深。跟大盤不同步，不等於不會跌。`:"回放中，數字只結算到這一天。拉到最右邊看完整結論。"}
+
+/* ---------- 提示框 ---------- */
+function tip(e,html){const t=$("tip");if(!e){t.style.display="none";return}t.innerHTML=html;t.style.display="block";
+  const r=t.getBoundingClientRect();let x=e.clientX+14,y=e.clientY+14;if(x+r.width>innerWidth-8)x=e.clientX-r.width-14;if(y+r.height>innerHeight-8)y=e.clientY-r.height-14;t.style.left=Math.max(4,x)+"px";t.style.top=y+"px"}
+const tipFor={k:i=>{const b=B[i];return`<b>${b.t}</b><br>開 ${b.o}　高 ${b.h}<br>低 ${b.l}　收 ${b.c}<br>日報酬 ${pct(b.ret)}<br>量 ${Math.round(b.v/1000).toLocaleString()} 張${divs[b.t]?`<br>除息 ${divs[b.t].toFixed(1)} 元`:""}`},
+  cum:i=>`<b>${B[i].t}</b><br>2912　${pct(B[i].cum)}<br>0050　${pct(B[i].bm_cum)}`,
+  dd:i=>`<b>${B[i].t}</b><br>2912　${pct(B[i].dd)}<br>0050　${pct(B[i].bm_dd)}`,
+  beta:i=>`<b>${B[i].t}</b><br>Beta　${B[i].beta==null?"未滿 60 日":num(B[i].beta)}`,
+  hist:i=>`<b>${num(D.hist.edges[i],1)}% ～ ${num(D.hist.edges[i+1],1)}%</b><br>${D.hist.counts[i]} 天`};
+for(const id of Object.keys(tipFor)){const cv=$(id);
+  cv.addEventListener("pointermove",e=>{const i=cv._pick(e.clientX-cv.getBoundingClientRect().left);hov[id]=i;if(i==null)tip();else tip(e,tipFor[id](i));if(id!=="hist")draw[id]()});
+  cv.addEventListener("pointerleave",()=>{hov[id]=null;tip();draw[id]()})}
+
+/* ---------- 重畫與回放 ---------- */
+const two=(a,b)=>[{k:b,c:C.bench},{k:a,c:C.main}];
+const p0=(v,ax)=>ax?num(v*100,0)+"%":pct(v,1);
+const draw={k:drawK,cum:()=>drawLines("cum",two("cum","bm_cum"),p0),dd:()=>drawLines("dd",two("dd","bm_dd"),p0,{flat:true}),
+  beta:()=>drawLines("beta",[{k:"beta",c:C.main}],(v,ax)=>num(v,ax?1:2),{hi:1,refs:[{v:1,t:"大盤 = 1"}]}),hist:drawHist};
+function render(){Object.values(draw).forEach(f=>f());drawHeat();drawReceipt();$("seek").value=cur;$("seek").style.setProperty("--p",cur/(N-1)*100+"%");$("now").textContent=B[cur].t;$("seek").setAttribute("aria-valuetext",B[cur].t)}
+function stop(){timer&&cancelAnimationFrame(timer);timer=null;$("play").textContent=$("play2").textContent="▶ 回放"}
+function tick(t){if(last)acc+=(t-last)/1000*speed;last=t;const k=Math.floor(acc);if(k){acc-=k;cur=Math.min(N-1,cur+k);render()}
+  if(cur>=N-1)return stop();timer=requestAnimationFrame(tick)}
+function toggle(){if(timer)return stop();if(cur>=N-1)cur=0;last=0;acc=0;$("play").textContent=$("play2").textContent="❚❚ 暫停";render();timer=requestAnimationFrame(tick)}
+$("play").onclick=$("play2").onclick=toggle;$("seek").max=N-1;$("seek").oninput=e=>{stop();cur=+e.target.value;render()};
+const group=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=()=>{document.querySelectorAll(sel).forEach(x=>x.setAttribute("aria-pressed",x===b));fn(b)});
+group("[data-sp]",b=>speed=+b.dataset.sp);group("[data-w]",b=>{win=+b.dataset.w;render()});
+addEventListener("keydown",e=>{if(/^(INPUT|BUTTON)$/.test(e.target.tagName))return;if(e.code==="Space"){e.preventDefault();toggle()}else if(e.code==="ArrowRight"||e.code==="ArrowLeft"){stop();cur=Math.max(0,Math.min(N-1,cur+(e.code==="ArrowRight"?1:-1)));render()}});
+const argBy=(k,s)=>B.reduce((m,b,i)=>s*b[k]>s*B[m][k]?i:m,0);
+[["最高收盤價",argBy("c",1)],["單日最大跌幅",argBy("ret",-1)],["單日最大漲幅",argBy("ret",1)],["最深回撤",argBy("dd",-1)],...D.dividends.map(d=>[d.t.slice(0,4)+" 除息",B.findIndex(b=>b.t===d.t)]),["最新",N-1]].forEach(([n,i])=>{const b=document.createElement("button");b.textContent=n;b.title=B[i].t;b.onclick=()=>{stop();cur=i;render()};$("jump").append(b)});
+
+/* ---------- 驗證：從每日資料重新計算 ---------- */
+(function(){const last=B[N-1],prod=B.reduce((p,b)=>p*(1+b.ret),1)-1,bad=B.reduce((m,b)=>b.ret<m.ret?b:m);
+  const mean=B.reduce((s,b)=>s+b.ret,0)/N,vol=Math.sqrt(B.reduce((s,b)=>s+(b.ret-mean)**2,0)/(N-1)*252);
+  let pk=0,eq=1,mdd=0;for(const b of B){eq*=1+b.ret;pk=Math.max(pk,eq);mdd=Math.min(mdd,eq/pk-1)}
+  const nov=B.filter(b=>b.t.startsWith("2024-11")).reduce((p,b)=>p*(1+b.ret),1)-1,nv=D.monthly.find(m=>m.y===2024&&m.m===11).ret;
+  const rows=[["最後收盤價","最後一列的 c",S["Last close"],last.c,"元"],["總報酬","每日 (1+ret) 連乘 − 1",S["Total return (%)"],prod*100,"%"],[`最大單日跌幅（${bad.t}）`,"ret 的最小值",S["Worst day (%)"],bad.ret*100,"%"],["2024 年 11 月報酬","當月 (1+ret) 連乘 − 1",nv*100,nov*100,"%"],["年化波動","ret 的標準差 × √252",S["Annual volatility (%)"],vol*100,"%"],["最大回撤","淨值 ÷ 歷史最高 − 1 的最小值",S["Max drawdown (%)"],mdd*100,"%"]];
+  $("chk").innerHTML="<tr><th>數字</th><th>重算方法</th><th class=n>Python</th><th class=n>網頁重算</th><th>結果</th></tr>"+rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class=n>${num(r[2])} ${r[4]}</td><td class=n>${num(r[3])} ${r[4]}</td><td class=ok>${Math.abs(r[2]-r[3])<.0051?"✓ 一致":"✗ 不一致"}</td></tr>`).join("")})();
+
+/* ---------- 資料來源 ---------- */
+$("lin").innerHTML="<tr><th>面板</th><th>類別</th><th>來源與算法</th></tr>"+[
+ ["K 線、成交量","真實",`${M.source}，${M.ticker} 日資料；剔除成交量為 0 的 ${D.removed.join("、")||"（無）"}`],
+ ["均線 MA20／MA60","計算","收盤價 Close 的 20／60 日移動平均"],
+ ["除息標記","計算","由還原價 Adj Close 與收盤價 Close 的報酬差反推每股金額"],
+ ["本日結帳明細","計算","由 Python 逐日算好，網頁依日期查表"],
+ ["累積報酬、回撤","計算","由 Adj Close 計算（含除息），基準為 "+M.benchmark],
+ ["60 日滾動 Beta","計算","Cov(2912, 0050) ÷ Var(0050)，視窗 "+M.beta_win+" 個交易日"],
+ ["日報酬率分布","計算","np.histogram，每 0.5% 一格，全期間"],
+ ["每月報酬率","計算","當月每日 (1+報酬率) 連乘 − 1"],
+ ["驗證表","計算","網頁用每日資料重算，與 Python 結果比對"],
+ ["模擬資料","無","本頁沒有使用"]].map(r=>`<tr><td>${r[0]}</td><td class=ok>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+
+$("l1").textContent="MA"+M.ma[0];$("l2").textContent="MA"+M.ma[1];
+$("hnote").textContent=`全期間 ${N} 天，上漲天數占 ${S["Up days (%)"]}%。▼ 是回放當天落在的位置`;
+$("src").innerHTML=`<b>真實資料</b>　${M.source}<br>${M.start} 至 ${M.end}，${N} 個交易日<br>學號 ${M.student}`;
+$("foot").textContent=`REAL DATA · Source: ${M.source} · ${M.start} to ${M.end} · Student ${M.student}　｜　課堂作業，不構成投資建議。空白鍵播放／暫停，左右鍵逐日移動。`;
+buildHeat();render();addEventListener("resize",render);
+})();
+</script>
+<script>
+/* ================= 外觀層：只負責背景、玻璃與波紋，不讀也不改任何股價數字 ================= */
+(function(){
+const $=id=>document.getElementById(id),root=document.documentElement;
+const sky=$("sky"),sw=$("fx");let motion=!matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+/* ---------- 底圖：柔色漸層與流動光帶，全部用路徑畫出來 ---------- */
+const art=document.createElement("canvas");
+function paint(W,H){
+  art.width=W;art.height=H;const g=art.getContext("2d"),T=Math.PI*2;
+  let f=g.createLinearGradient(0,0,W,H);[[0,"#efe4ea"],[.35,"#dfd0dd"],[.65,"#cfd3e1"],[1,"#ecdfd6"]].forEach(s=>f.addColorStop(...s));g.fillStyle=f;g.fillRect(0,0,W,H);
+  const M=Math.max(W,H),glow=(x,y,r,c)=>{const q=g.createRadialGradient(x*W,y*H,0,x*W,y*H,r*M);q.addColorStop(0,c);q.addColorStop(1,c.replace(/[\d.]+\)$/,"0)"));g.fillStyle=q;g.fillRect(0,0,W,H)};
+  glow(.12,.2,.4,"rgba(214,160,184,.55)");glow(.9,.85,.45,"rgba(150,170,204,.55)");glow(.45,.95,.35,"rgba(228,196,168,.5)");glow(.6,.1,.3,"rgba(255,250,252,.8)");
+  /* 流動光帶：幾片半透明的柔色曲面交疊，讓玻璃邊緣有東西可以折射 */
+  const sheet=(y0,amp,fr,ph,th,tilt,c0,c1,c2)=>{const n=80,top=u=>H*(y0+tilt*u+amp*Math.sin(u*fr+ph)),bot=u=>top(u)+M*th*(.65+.35*Math.sin(u*fr*.8+ph+1.4));
+    g.save();g.shadowColor="rgba(86,66,112,.30)";g.shadowBlur=M*.035;g.shadowOffsetY=M*.012;g.beginPath();for(let i=0;i<=n;i++)g.lineTo(W*(i/n*1.1-.05),top(i/n));for(let i=n;i>=0;i--)g.lineTo(W*(i/n*1.1-.05),bot(i/n));g.closePath();
+    const q=g.createLinearGradient(0,H*(y0-amp),W*.35,H*(y0+tilt+amp)+M*th);q.addColorStop(0,c0);q.addColorStop(.5,c1);q.addColorStop(1,c2);g.fillStyle=q;g.fill();g.restore();
+    for(const[w,o]of[[M*.006,.16],[M*.002,.75]]){g.strokeStyle=`rgba(255,255,255,${o})`;g.lineWidth=w;g.beginPath();for(let i=0;i<=n;i++)g.lineTo(W*(i/n*1.1-.05),top(i/n)+w/2);g.stroke()}};
+  sheet(.30,.16,4.6,2.4,.20,-.22,"rgba(214,166,188,.85)","rgba(196,176,212,.80)","rgba(168,186,216,.85)");
+  sheet(.62,.13,5.2,.6,.17,-.34,"rgba(236,206,204,.88)","rgba(222,186,204,.82)","rgba(186,176,212,.85)");
+  sheet(.92,.12,4.2,3.6,.22,-.42,"rgba(176,190,220,.85)","rgba(206,190,218,.82)","rgba(238,212,206,.88)");
+  sheet(1.02,.09,5.8,1.2,.20,-.16,"rgba(226,180,196,.88)","rgba(232,204,212,.85)","rgba(170,188,216,.88)");
+}
+
+/* ---------- 液體：把底圖當成水底的畫，用波紋折射它 ---------- */
+const VS="attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}";
+const FS=`precision highp float;varying vec2 v;uniform sampler2D tex;uniform vec2 res,ptr;uniform float t;uniform vec4 rp[8];
+float h(vec2 p){float a=sin(p.x*2.6+1.5*sin(p.y*2.1+t*.16)+t*.10),b=sin(p.y*3.4-1.3*sin(p.x*1.7-t*.13)+t*.08);float z=.5*a+.5*b;
+ for(int i=0;i<8;i++){float g=t-rp[i].z;if(rp[i].w>0.&&g<4.){float d=distance(p,rp[i].xy)-g*.42;z+=rp[i].w*sin(d*46.)*exp(-d*d*70.)*exp(-g*1.25);}}return z;}
+void main(){vec2 as=vec2(res.x/res.y,1.),p=v*as;float e=.004,z=h(p);vec2 n=vec2(h(p+vec2(e,0.))-z,h(p+vec2(0.,e))-z)/e;
+ vec2 o=n*.0034/as;vec3 c=vec3(texture2D(tex,v+o*1.12).r,texture2D(tex,v+o).g,texture2D(tex,v+o*.88).b);
+ vec3 N=normalize(vec3(-n*.16,1.)),L=normalize(vec3(ptr*as-p,.55)),H=normalize(L+vec3(0.,0.,1.));
+ float s=pow(max(dot(N,H),0.),90.);float f=pow(1.-N.z,1.3);
+ c+=s*.07;c+=f*.11*(.5+.5*cos(6.283*(z*.45+vec3(0.,.33,.67))))-f*.05;gl_FragColor=vec4(c,1.);}`;
+let gl=sky.getContext("webgl",{alpha:false,antialias:false}),U={},ready=false;
+function build(){const pr=gl.createProgram();for(const[k,src]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(k);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(pr,s)}
+  gl.linkProgram(pr);gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.bindAttribLocation(pr,0,"a");gl.vertexAttribPointer(gl.getAttribLocation(pr,"a"),2,gl.FLOAT,false,0,0);
+  for(const u of["res","ptr","t","rp"])U[u]=gl.getUniformLocation(pr,u);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());for(const[k,x]of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,x);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);ready=true}
+const drops=new Float32Array(32),ptr=[.7,.8],aim=[.7,.8];let di=0,T0=performance.now(),clock=0,raf=0,prev=0,slow=0,gap=30,W0=0;
+if(gl)try{build()}catch(e){console.warn("背景改用靜態圖",e.message);ready=false}
+sky.addEventListener("webglcontextlost",e=>{e.preventDefault();ready=false;cancelAnimationFrame(raf)});
+function size(){const k=Math.min(devicePixelRatio||1,1.25),W=Math.round(innerWidth*k),H=Math.round(innerHeight*k);if(W===W0&&Math.abs(H-sky.height)<120)return;W0=W;paint(W,H);
+  if(gl&&ready){sky.width=W;sky.height=H;gl.viewport(0,0,W,H);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,art);frame()}
+  else document.body.style.background=`url(${art.toDataURL("image/jpeg",.9)}) center/cover fixed`}
+function frame(){if(!ready)return;for(const i of[0,1])ptr[i]+=(aim[i]-ptr[i])*.08;gl.uniform2f(U.res,sky.width,sky.height);gl.uniform2f(U.ptr,ptr[0],ptr[1]);gl.uniform1f(U.t,clock);gl.uniform4fv(U.rp,drops);gl.drawArrays(gl.TRIANGLES,0,3)}
+function loop(now){raf=requestAnimationFrame(loop);const d=now-prev;if(d<gap)return;prev=now;clock+=Math.min(d,100)/1000;frame();
+  if(d>70&&d<1000){if(++slow>40){gap=90;root.classList.remove("lens")}}else slow=Math.max(0,slow-1)}      /* 電腦跑不動時自動降低更新頻率並關掉折射 */
+function run(){cancelAnimationFrame(raf);if(motion&&ready&&!document.hidden){prev=performance.now();raf=requestAnimationFrame(loop)}}
+function drop(x,y,a){if(!motion||!ready)return;drops.set([x/innerWidth*(innerWidth/innerHeight),1-y/innerHeight,clock,a],di*4);di=(di+1)%8}
+document.addEventListener("visibilitychange",run);
+sw.onclick=()=>{motion=!motion;label();run()};
+const label=()=>{sw.textContent=motion?"動態：開":"動態：關";sw.setAttribute("aria-pressed",motion)};
+
+/* ---------- 游標：反光、傾斜、波紋 ---------- */
+const panes=[...document.querySelectorAll(".glass")],rc=document.querySelector(".receipt");let mv=null,lx=0,ly=0;
+function shine(){const e=mv;mv=null;aim[0]=e.clientX/innerWidth;aim[1]=1-e.clientY/innerHeight;
+  const rs=panes.map(p=>p.getBoundingClientRect());
+  panes.forEach((p,i)=>{const r=rs[i];if(r.bottom<0||r.top>innerHeight)return;p.style.setProperty("--mx",e.clientX-r.left+"px");p.style.setProperty("--my",e.clientY-r.top+"px");p.style.setProperty("--ang",Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*57.3+90+"deg")});
+  const r=rs[panes.indexOf(rc)],x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;rc.style.transform=motion&&Math.abs(x)<.5&&Math.abs(y)<.5?`perspective(1100px) rotateX(${-y*5}deg) rotateY(${x*6}deg)`:""}
+addEventListener("pointermove",e=>{if(!mv)requestAnimationFrame(shine);mv=e;if(Math.hypot(e.clientX-lx,e.clientY-ly)>130){lx=e.clientX;ly=e.clientY;drop(lx,ly,.12)}},{passive:true});
+addEventListener("pointerdown",e=>{drop(e.clientX,e.clientY,.42);const b=e.target.closest("button,.dock a");if(!b||!motion)return;
+  const r=b.getBoundingClientRect(),s=document.createElement("span");s.className="drop";s.style.left=e.clientX-r.left+"px";s.style.top=e.clientY-r.top+"px";s.onanimationend=()=>s.remove();b.append(s)},{passive:true});
+$("seek").addEventListener("input",e=>{const r=e.target.getBoundingClientRect();drop(r.left+r.width*e.target.value/e.target.max,r.top+r.height/2,.3)});
+
+/* ---------- 液態玻璃邊緣折射：每塊玻璃一張位移貼圖（Chromium 才支援，其他瀏覽器維持毛玻璃） ---------- */
+const canLens=!!(window.chrome||navigator.userAgentData),NS="http://www.w3.org/2000/svg",defs=$("lenses"),lensed=[...panes,$("dock")];
+function lens(el,i){const w=el.offsetWidth,h=el.offsetHeight;if(!canLens||!w||el._lw===w&&el._lh===h)return;el._lw=w;el._lh=h;
+  const R=Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius)||0,h/2),band=Math.min(34,h/2),q=el.id==="dock"?1:3,cw=Math.ceil(w/q),ch=Math.ceil(h/q),c=document.createElement("canvas");c.width=cw;c.height=ch;const g=c.getContext("2d"),m=g.createImageData(cw,ch);
+  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){const px=(x+.5)*q-w/2,py=(y+.5)*q-h/2,ax=Math.abs(px)-w/2+R,ay=Math.abs(py)-h/2+R,o=ax>0&&ay>0;let nx,ny,d;
+    if(o){const l=Math.hypot(ax,ay)||1;nx=ax/l;ny=ay/l;d=R-l}else if(ax>ay){nx=1;ny=0;d=R-ax}else{nx=0;ny=1;d=R-ay}
+    const k=Math.pow(Math.max(0,1-Math.max(0,d)/band),2.2),j=(y*cw+x)*4;m.data[j]=128-Math.sign(px)*nx*k*127;m.data[j+1]=128-Math.sign(py)*ny*k*127;m.data[j+2]=128;m.data[j+3]=255}
+  g.putImageData(m,0,0);let f=$("lens"+i);if(!f){f=document.createElementNS(NS,"filter");f.id="lens"+i;for(const[a,v]of[["x",0],["y",0],["width","100%"],["height","100%"],["primitiveUnits","userSpaceOnUse"],["color-interpolation-filters","sRGB"]])f.setAttribute(a,v);
+    f.innerHTML='<feImage x="0" y="0" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="64" xChannelSelector="R" yChannelSelector="G"/>';defs.append(f)}
+  const im=f.firstChild;im.setAttribute("href",c.toDataURL());im.setAttribute("width",w);im.setAttribute("height",h);el.style.setProperty("--lens",`url(#lens${i})`)}
+if(canLens&&window.ResizeObserver){const ro=new ResizeObserver(es=>es.forEach(e=>lens(e.target,lensed.indexOf(e.target))));lensed.forEach(e=>ro.observe(e));root.classList.add("lens")}
+label();size();run();let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(size,150)});
+})();
+</script>
+</body>
+</html>
